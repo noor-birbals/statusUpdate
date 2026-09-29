@@ -30,7 +30,7 @@ body {
 }
 .modal h2 { font-size: 20px; font-weight: 700; color: #172B4D; margin-bottom: 6px; }
 .modal p { font-size: 13px; color: #5E6C84; margin-bottom: 24px; line-height: 1.6; }
-.modal label {
+.modal label, .srv-field label {
   display: block;
   font-size: 12px;
   font-weight: 700;
@@ -39,7 +39,7 @@ body {
   letter-spacing: 0.5px;
   margin-bottom: 6px;
 }
-.modal input {
+.modal input, .srv-field input {
   width: 100%;
   border: 2px solid #DFE1E6;
   border-radius: 6px;
@@ -50,7 +50,7 @@ body {
   outline: none;
   transition: border-color 0.15s;
 }
-.modal input:focus { border-color: #0052CC; }
+.modal input:focus, .srv-field input:focus { border-color: #0052CC; }
 .modal-actions { display: flex; gap: 10px; margin-top: 8px; }
 .btn-primary {
   background: #0052CC;
@@ -1226,7 +1226,7 @@ a.srv-chip:hover { background: #DEEBFF; border-color: #0052CC; color: #0052CC; }
 .srv-field-row { display: flex; gap: 10px; }
 .srv-field-row .srv-field { flex: 1; }
 
-.modal select, .modal textarea {
+.modal select, .modal textarea, .srv-field select, .srv-field textarea {
   width: 100%;
   border: 2px solid #DFE1E6;
   border-radius: 6px;
@@ -1239,8 +1239,8 @@ a.srv-chip:hover { background: #DEEBFF; border-color: #0052CC; color: #0052CC; }
   background: #fff;
   margin-bottom: 16px;
 }
-.modal select:focus, .modal textarea:focus { border-color: #0052CC; }
-.modal textarea { resize: vertical; min-height: 64px; line-height: 1.5; }
+.modal select:focus, .modal textarea:focus, .srv-field select:focus, .srv-field textarea:focus { border-color: #0052CC; }
+.modal textarea, .srv-field textarea { resize: vertical; min-height: 64px; line-height: 1.5; }
 
 .srv-modal-wide { width: 560px; max-height: 88vh; overflow-y: auto; }
 
@@ -1284,25 +1284,70 @@ a.srv-chip:hover { background: #DEEBFF; border-color: #0052CC; color: #0052CC; }
 .srv-card:hover .srv-card-footer { color: #0052CC; }
 
 /* --- Server access (credentials) --- */
-.srv-cred-section { border-top: 1px solid #F4F5F7; padding-top: 14px; margin-top: 4px; }
+.srv-cred-section { border-top: 1px solid #F4F5F7; padding-top: 16px; margin-top: 6px; }
+.srv-cred-section h4 { margin-bottom: 10px; }
+.srv-cred-empty {
+  font-size: 12.5px;
+  color: #97A0AF;
+  background: #FAFBFC;
+  border: 1px dashed #DFE1E6;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
 .srv-cred-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.srv-cred-card { background: #FAFBFC; border: 1px solid #EBECF0; border-radius: 8px; padding: 12px 14px; }
-.srv-cred-editing { background: #fff; }
+.srv-cred-card {
+  background: #FAFBFC;
+  border: 1px solid #EBECF0;
+  border-left: 3px solid #DFE1E6;
+  border-radius: 8px;
+  padding: 13px 16px;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.srv-cred-card:hover { box-shadow: 0 2px 8px rgba(9, 30, 66, 0.06); }
+.srv-cred-card.auth-ssh_key { border-left-color: #00875A; }
+.srv-cred-card.auth-password { border-left-color: #FF8B00; }
+.srv-cred-card.auth-other { border-left-color: #6554C0; }
+.srv-cred-editing { background: #fff; border-left-color: #0052CC; }
 .srv-cred-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.srv-cred-label { font-size: 13px; font-weight: 700; color: #172B4D; }
+.srv-cred-label { font-size: 13.5px; font-weight: 700; color: #172B4D; }
 .srv-cred-sub { font-size: 11.5px; color: #97A0AF; margin-top: 2px; }
-.srv-cred-secret-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.srv-cred-secret-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  background: #fff;
+  border: 1px solid #EBECF0;
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.srv-cred-secret-row.empty { background: none; border-style: dashed; color: #97A0AF; font-size: 12px; }
 .srv-cred-secret {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
-  background: #F4F5F7;
-  border-radius: 4px;
-  padding: 3px 8px;
+  color: #172B4D;
   word-break: break-all;
+  flex: 1;
+  min-width: 0;
 }
-.srv-cred-secret.masked { letter-spacing: 2px; color: #97A0AF; }
-.srv-cred-actions { display: flex; gap: 14px; margin-top: 8px; }
-.srv-cred-add-btn { margin-top: 2px; }
+.srv-cred-secret.masked { letter-spacing: 3px; color: #97A0AF; }
+.srv-cred-actions { display: flex; gap: 16px; margin-top: 10px; }
+.srv-cred-add-trigger {
+  width: 100%;
+  text-align: center;
+  padding: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5E6C84;
+  background: #fff;
+  border: 1.5px dashed #DFE1E6;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.srv-cred-add-trigger:hover { color: #0052CC; border-color: #0052CC; background: #F4F8FF; }
 
 /* --- Servers sub-tabs (Board / Credentials) --- */
 .srv-subtabs { display: flex; gap: 4px; border-bottom: 1px solid #EBECF0; margin-bottom: 18px; }
@@ -1328,19 +1373,27 @@ a.srv-chip:hover { background: #DEEBFF; border-color: #0052CC; color: #0052CC; }
   max-width: 360px;
   padding: 9px 12px;
   font-size: 13px;
-  border: 1px solid #DFE1E6;
+  border: 1.5px solid #DFE1E6;
   border-radius: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
+  background: #fff;
 }
 .srv-cred-search:focus { outline: none; border-color: #0052CC; }
 .srv-cred-overview-list { display: flex; flex-direction: column; gap: 8px; }
-.srv-cred-overview-item { background: #fff; border: 1px solid #EBECF0; border-radius: 8px; overflow: hidden; }
+.srv-cred-overview-item {
+  background: #fff;
+  border: 1px solid #EBECF0;
+  border-radius: 8px;
+  overflow: hidden;
+  transition: box-shadow 0.15s;
+}
+.srv-cred-overview-item:has(.srv-cred-overview-body) { box-shadow: 0 2px 8px rgba(9, 30, 66, 0.06); }
 .srv-cred-overview-head {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 13px 16px;
   background: none;
   border: none;
   cursor: pointer;
@@ -1349,8 +1402,13 @@ a.srv-chip:hover { background: #DEEBFF; border-color: #0052CC; color: #0052CC; }
 }
 .srv-cred-overview-head:hover { background: #FAFBFC; }
 .srv-cred-overview-caret { font-size: 10px; color: #97A0AF; transition: transform 0.15s; flex: none; }
-.srv-cred-overview-caret.open { transform: rotate(90deg); }
+.srv-cred-overview-caret.open { transform: rotate(90deg); color: #0052CC; }
 .srv-cred-overview-name { font-size: 13.5px; font-weight: 700; color: #172B4D; }
-.srv-cred-overview-ip { font-size: 12px; color: #97A0AF; margin-left: auto; }
-.srv-cred-overview-body { padding: 4px 16px 16px; border-top: 1px solid #F4F5F7; }
-.srv-cred-overview-body .srv-cred-section { border-top: none; padding-top: 12px; margin-top: 0; }
+.srv-cred-overview-ip {
+  font-size: 12px;
+  color: #97A0AF;
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.srv-cred-overview-body { padding: 6px 18px 18px; border-top: 1px solid #F4F5F7; background: #FAFBFC; }
+.srv-cred-overview-body .srv-cred-section { border-top: none; padding-top: 14px; margin-top: 0; }

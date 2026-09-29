@@ -204,7 +204,7 @@ export default function ServerCredentials({
         <p className="srv-detail-text">Loading…</p>
       ) : (
         <>
-          {items.length === 0 && <p className="srv-detail-text">No access details logged yet.</p>}
+          {items.length === 0 && <div className="srv-cred-empty">No access details logged yet.</div>}
           <div className="srv-cred-list">
             {items.map((c) =>
               editingId === c.id ? (
@@ -280,7 +280,7 @@ export default function ServerCredentials({
                   </div>
                 </div>
               ) : (
-                <div className="srv-cred-card" key={c.id}>
+                <div className={`srv-cred-card auth-${c.authMethod}`} key={c.id}>
                   <div className="srv-cred-top">
                     <div>
                       <div className="srv-cred-label">{c.label || c.username}</div>
@@ -296,7 +296,7 @@ export default function ServerCredentials({
                       {c.notes}
                     </p>
                   )}
-                  <div className="srv-cred-secret-row">
+                  <div className={`srv-cred-secret-row${c.hasSecret ? '' : ' empty'}`}>
                     {c.hasSecret ? (
                       revealed[c.id] !== undefined ? (
                         <>
@@ -317,7 +317,7 @@ export default function ServerCredentials({
                         </>
                       )
                     ) : (
-                      <span className="srv-detail-text">No secret stored — reference info only</span>
+                      <span>No secret stored — reference info only</span>
                     )}
                   </div>
                   <div className="srv-cred-actions">
@@ -397,7 +397,7 @@ export default function ServerCredentials({
           </div>
         </div>
       ) : (
-        <button className="btn-link srv-cred-add-btn" onClick={() => setShowAdd(true)}>
+        <button className="srv-cred-add-trigger" onClick={() => setShowAdd(true)}>
           + Add access entry
         </button>
       )}
