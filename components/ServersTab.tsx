@@ -12,6 +12,7 @@ import {
 } from 'chart.js';
 import { Doughnut, Bar } from 'react-chartjs-2';
 import type { ServerEntry, ServerProvider, ServerStatus } from '@/lib/types';
+import ServerCredentials from './ServerCredentials';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
@@ -173,6 +174,9 @@ export default function ServersTab() {
   const [detailSaving, setDetailSaving] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [view, setView] = useState<'board' | 'credentials'>('board');
+  const [credSearch, setCredSearch] = useState('');
+  const [expandedCredIds, setExpandedCredIds] = useState<Set<string>>(new Set());
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -247,6 +251,26 @@ export default function ServersTab() {
     });
     return Object.entries(c).sort((a, b) => b[1] - a[1]);
   }, [servers]);
+
+  const credFilteredServers = useMemo(() => {
+    const q = credSearch.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.ip || '').toLowerCase().includes(q) ||
+        (s.hostname || '').toLowerCase().includes(q),
+    );
+  }, [sorted, credSearch]);
+
+  function toggleCredExpanded(id: string) {
+    setExpandedCredIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   function openDetail(s: ServerEntry) {
     setDetail(s);
@@ -372,6 +396,20 @@ export default function ServersTab() {
         </div>
       </div>
 
+      <div className="srv-subtabs">
+        <button className={`srv-subtab${view === 'board' ? ' active' : ''}`} onClick={() => setView('board')}>
+          Board
+        </button>
+        <button
+          className={`srv-subtab${view === 'credentials' ? ' active' : ''}`}
+          onClick={() => setView('credentials')}
+        >
+          Credentials
+        </button>
+      </div>
+
+      {view === 'board' && (
+        <>
       <div className="kpi-strip srv-kpi-strip">
         <div className="kpi-card blue">
           <div className="kpi-value">{servers.length}</div>
@@ -502,6 +540,43 @@ export default function ServersTab() {
           );
         })}
       </div>
+        </>
+      )}
+
+      {view === 'credentials' && (
+        <div className="srv-cred-overview">
+          <input
+            className="srv-cred-search"
+            value={credSearch}
+            onChange={(e) => setCredSearch(e.target.value)}
+            placeholder="Search servers by name, IP, or hostname…"
+          />
+          {credFilteredServers.length === 0 && (
+            <div className="srv-empty-col">No servers match your search</div>
+          )}
+          <div className="srv-cred-overview-list">
+            {credFilteredServers.map((s) => {
+              const expanded = expandedCredIds.has(s.id);
+              return (
+                <div className="srv-cred-overview-item" key={s.id}>
+                  <button className="srv-cred-overview-head" onClick={() => toggleCredExpanded(s.id)}>
+                    <span className={`srv-cred-overview-caret${expanded ? ' open' : ''}`}>&#9656;</span>
+                    <span className="srv-cred-overview-name">{s.name || 'Unnamed'}</span>
+                    <ProviderBadge provider={s.provider} />
+                    <span className={`srv-badge ${BADGE_CLASS[s.status]}`}>{STATUS_LABEL[s.status]}</span>
+                    <span className="srv-cred-overview-ip srv-mono-sub">{s.ip || '—'}</span>
+                  </button>
+                  {expanded && (
+                    <div className="srv-cred-overview-body">
+                      <ServerCredentials serverId={s.id} onToast={showToast} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {toastMsg && <div className="toast show">{toastMsg}</div>}
 
@@ -731,6 +806,8 @@ export default function ServersTab() {
             )}
 
             {detail.flagNote && <div className="srv-flag-note" style={{ marginBottom: 16 }}>⚠ {detail.flagNote}</div>}
+
+            <ServerCredentials serverId={detail.id} onToast={showToast} />
 
             <div className="srv-field">
               <label>Name</label>

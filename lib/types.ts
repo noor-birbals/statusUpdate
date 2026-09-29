@@ -69,6 +69,35 @@ export type ServerStatus = 'active' | 'flagged' | 'done';
 // no API to confirm this for providers other than Linode.
 export type ServerProvider = 'linode' | 'ioflood';
 
+export type CredentialAuthMethod = 'ssh_key' | 'password' | 'other';
+
+// AES-256-GCM output for a credential's secret (password or private key).
+// This shape is never sent to the client as-is — every API route strips it
+// before responding; only /reveal decrypts it and returns the plaintext.
+export interface EncryptedSecret {
+  ciphertext: string;
+  iv: string;
+  tag: string;
+}
+
+// One set of access details for a server: who can log in, how, and where.
+// The secret itself is optional by design — an entry can be reference-only
+// info (e.g. "ask ops for the key") with nothing sensitive stored at all.
+export interface CredentialEntry {
+  id: string;
+  label: string;
+  username: string;
+  authMethod: CredentialAuthMethod;
+  host?: string; // defaults to the server's IP when unset
+  port?: number;
+  notes?: string;
+  secret?: EncryptedSecret; // server-side only — see EncryptedSecret above
+  hasSecret: boolean;
+  secretUpdatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ServerEntry {
   id: string;
   name: string;
@@ -93,5 +122,6 @@ export interface ServerEntry {
   linodeSyncedAt?: string;
   cpuPct?: number;
   provider?: ServerProvider;
+  credentials?: CredentialEntry[];
   updatedAt: string;
 }
