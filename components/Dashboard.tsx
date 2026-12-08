@@ -14,6 +14,7 @@ import LoginScreen from './LoginScreen';
 import StoryPointsBar from './StoryPointsBar';
 import WeeklyReport from './WeeklyReport';
 import ServersTab from './ServersTab';
+import DeliveryMap from './DeliveryMap';
 
 interface BoardState {
   loading: boolean;
@@ -25,8 +26,15 @@ const emptyBoard: BoardState = { loading: false, error: null, issues: [] };
 
 const AUTH_ERRORS: Record<string, string> = {
   oauth_not_configured: 'OAuth is not configured on the server. Set ATLASSIAN_CLIENT_ID and ATLASSIAN_CLIENT_SECRET.',
+  session_not_configured: 'The server is missing SESSION_SECRET (min 32 characters). Ask an admin to set it.',
   access_denied: 'Sign-in was cancelled.',
   invalid_state: 'Sign-in failed (invalid state). Please try again.',
+  domain_not_allowed: 'Access denied. Only @birbals.com Atlassian accounts can sign in.',
+  email_unavailable: 'Access denied. Your Atlassian account did not share an email address, so it could not be verified as @birbals.com.',
+  email_unverified: 'Access denied. Your Atlassian email address is not verified.',
+  account_inactive: 'Access denied. Your Atlassian account is not active.',
+  rate_limited: 'Too many sign-in attempts. Please wait a minute and try again.',
+  auth_failed: 'Sign-in failed. Please try again.',
 };
 
 const defaultFilters = (): Record<BoardId, DashboardFilters> => ({
@@ -37,12 +45,12 @@ const defaultFilters = (): Record<BoardId, DashboardFilters> => ({
 interface DashboardProps {
   // Lets a dedicated route (e.g. app/servers/page.tsx) land directly on a
   // given tab instead of always starting on Micurato.
-  initialTab?: BoardId | 'servers';
+  initialTab?: BoardId | 'servers' | 'map';
 }
 
 export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
   const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState<BoardId | 'servers'>(initialTab);
+  const [activeTab, setActiveTab] = useState<BoardId | 'servers' | 'map'>(initialTab);
   const [authenticated, setAuthenticated] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [userName, setUserName] = useState('');
@@ -64,7 +72,7 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
   useEffect(() => {
     const errorParam = searchParams.get('error');
     if (errorParam) {
-      setAuthError(AUTH_ERRORS[errorParam] || decodeURIComponent(errorParam));
+      setAuthError(AUTH_ERRORS[errorParam] || AUTH_ERRORS.auth_failed);
     }
     if (searchParams.get('auth') === 'success') {
       window.history.replaceState({}, '', '/');
@@ -163,15 +171,15 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
   }
 
   function handleSprintChange(sprint: SprintInfo | null) {
-    if (activeTab === 'servers') return;
+    if (activeTab === 'servers' || activeTab === 'map') return;
     setSelectedSprints((prev) => ({ ...prev, [activeTab]: sprint }));
     setFilters((prev) => ({ ...prev, [activeTab]: { ...EMPTY_FILTERS } }));
     loadBoard(activeTab, sprint);
   }
 
-  const isServersTab = activeTab === 'servers';
-  const activeBoard = isServersTab ? emptyBoard : boards[activeTab];
-  const activeFilters = isServersTab ? EMPTY_FILTERS : filters[activeTab];
+  const isOtherTab = activeTab === 'servers' || activeTab === 'map';
+  const activeBoard = isOtherTab ? emptyBoard : boards[activeTab];
+  const activeFilters = isOtherTab ? EMPTY_FILTERS : filters[activeTab];
 
   const filteredIssues = useMemo(
     () => filterIssues(activeBoard.issues, activeFilters),
@@ -240,7 +248,7 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
           <button className="hbtn" disabled={refreshing} onClick={loadAll}>
             {refreshing ? '↻ Loading…' : '↻ Refresh'}
           </button>
-          {!isServersTab && (
+          {!isOtherTab && (
             <button
               className="hbtn hbtn-report"
               onClick={() => setShowReport(true)}
@@ -271,9 +279,15 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
         >
           Servers
         </button>
+        <button
+          className={`tab${activeTab === 'map' ? ' active' : ''}`}
+          onClick={() => setActiveTab('map')}
+        >
+          Delivery Map
+        </button>
       </div>
 
-      {!isServersTab && !activeBoard.loading && activeBoard.issues.length > 0 && (
+      {!isOtherTab && !activeBoard.loading && activeBoard.issues.length > 0 && (
         <StoryPointsBar
           rows={storyPointRows}
           totalPoints={totalStoryPoints}
@@ -288,7 +302,7 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
         />
       )}
 
-      {!isServersTab && !activeBoard.loading && activeBoard.issues.length > 0 && (
+      {!isOtherTab && !activeBoard.loading && activeBoard.issues.length > 0 && (
         <FilterBar
           assignees={assignees}
           issueTypes={issueTypes}
@@ -308,9 +322,20 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
         />
       )}
 
-      {isServersTab && <ServersTab />}
+      {activeTab === 'servers' && <ServersTab />}
 
-      {!isServersTab && (Object.keys(BOARDS) as BoardId[]).map((id) => {
+      {activeTab === 'map' && (
+        <DeliveryMap
+          boards={(Object.keys(BOARDS) as BoardId[]).map((id) => ({
+            id,
+            label: BOARDS[id].label,
+            host: BOARDS[id].host,
+            ...boards[id],
+          }))}
+        />
+      )}
+
+      {!isOtherTab && (Object.keys(BOARDS) as BoardId[]).map((id) => {
         const board = boards[id];
         const boardFilters = filters[id];
         const issues = filterIssues(board.issues, boardFilters);
@@ -347,7 +372,7 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
         );
       })}
 
-      {!isServersTab && !activeBoard.loading && activeBoard.issues.length > 0 && filteredIssues.length === 0 && (
+      {!isOtherTab && !activeBoard.loading && activeBoard.issues.length > 0 && filteredIssues.length === 0 && (
         <div className="board active">
           <div className="empty-state" style={{ padding: 48 }}>
             No issues match the current filters. Try adjusting team member, issue type, status, or date range.
@@ -355,7 +380,7 @@ export default function Dashboard({ initialTab = 'mic' }: DashboardProps) {
         </div>
       )}
 
-      {showReport && !isServersTab && (
+      {showReport && !isOtherTab && (
         <WeeklyReport
           issues={activeBoard.issues}
           boardLabel={BOARDS[activeTab].label}
