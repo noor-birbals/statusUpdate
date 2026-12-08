@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getStoredSession } from '@/lib/session';
+import { audit, clientIp } from '@/lib/audit';
+import { rateLimit } from '@/lib/rate-limit';
+import { validateCredentialInput } from '@/lib/credential-validation';
 import { readServers, writeServers } from '@/lib/servers-store';
 import { encryptSecret } from '@/lib/crypto';
 import type { CredentialAuthMethod, CredentialEntry } from '@/lib/types';
@@ -18,11 +21,14 @@ export async function PATCH(
   const session = await getStoredSession();
   if (!session) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
+  if (!rateLimit(`cred-write:${session.userEmail}`, 30, 60_000).ok) {
+    return NextResponse.json({ error: 'Too many requests — slow down' }, { status: 429 });
+  }
+
   const { id, credId } = await params;
   const body = await request.json().catch(() => null);
-  if (!body || typeof body !== 'object') {
-    return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
-  }
+  const invalid = validateCredentialInput(body);
+  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
   const servers = await readServers();
   const serverIdx = servers.findIndex((s) => s.id === id);
@@ -87,16 +93,27 @@ export async function PATCH(
   next.updatedAt = new Date().toISOString();
   server.credentials![credIdx] = next;
   await writeServers(servers);
+  await audit('credential.update', {
+    user: session.userEmail,
+    ip: clientIp(request.headers),
+    serverId: id,
+    credId,
+    secretChanged: body.secret !== undefined,
+  });
 
   return NextResponse.json({ credential: toPublic(next) });
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string; credId: string }> },
 ) {
   const session = await getStoredSession();
   if (!session) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+
+  if (!rateLimit(`cred-write:${session.userEmail}`, 30, 60_000).ok) {
+    return NextResponse.json({ error: 'Too many requests — slow down' }, { status: 429 });
+  }
 
   const { id, credId } = await params;
   const servers = await readServers();
@@ -111,6 +128,7 @@ export async function DELETE(
   }
   server.credentials = after;
   await writeServers(servers);
+  await audit('credential.delete', { user: session.userEmail, ip: clientIp(request.headers), serverId: id, credId });
 
   return NextResponse.json({ ok: true });
 }

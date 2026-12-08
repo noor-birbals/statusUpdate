@@ -1,6 +1,7 @@
 import { ATLASSIAN_SCOPES, getOAuthConfig } from './auth-config';
 import type { SessionPayload } from './session';
 import { cacheAccessToken, getCachedAccessToken, getStoredSession } from './session';
+import { evaluateLogin, type LoginDenial } from './auth-policy';
 
 interface TokenResponse {
   access_token: string;
@@ -18,7 +19,17 @@ interface AccessibleResource {
 interface AtlassianUser {
   name?: string;
   email?: string;
-  picture?: string;
+  emailVerified?: boolean;
+  active?: boolean;
+}
+
+export class LoginDeniedError extends Error {
+  constructor(
+    public code: LoginDenial,
+    public email?: string,
+  ) {
+    super(`Login denied: ${code}`);
+  }
 }
 
 export function buildAuthorizeUrl(redirectUri: string, state: string): string {
@@ -110,13 +121,51 @@ async function getAccessibleResources(accessToken: string): Promise<AccessibleRe
   return res.json();
 }
 
-async function getAtlassianUser(accessToken: string): Promise<AtlassianUser> {
-  const res = await fetch('https://api.atlassian.com/me', {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
-  });
+async function getAtlassianUser(
+  accessToken: string,
+  resources: AccessibleResource[],
+): Promise<AtlassianUser> {
+  const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' };
+  let user: AtlassianUser = {};
 
-  if (!res.ok) return {};
-  return res.json();
+  try {
+    const res = await fetch('https://api.atlassian.com/me', { headers });
+    if (res.ok) {
+      const j = await res.json();
+      user = {
+        name: j.name,
+        email: typeof j.email === 'string' ? j.email : undefined,
+        emailVerified: typeof j.email_verified === 'boolean' ? j.email_verified : undefined,
+        active: typeof j.account_status === 'string' ? j.account_status === 'active' : undefined,
+      };
+    }
+  } catch {
+    // fall through to the Jira lookup
+  }
+
+  // /me needs the read:me scope; if it gave us no email, ask Jira who we are.
+  if (!user.email) {
+    for (const r of resources.slice(0, 3)) {
+      try {
+        const res = await fetch(`https://api.atlassian.com/ex/jira/${r.id}/rest/api/3/myself`, { headers });
+        if (!res.ok) continue;
+        const j = await res.json();
+        if (typeof j.emailAddress === 'string' && j.emailAddress) {
+          user = {
+            ...user,
+            name: user.name ?? j.displayName,
+            email: j.emailAddress,
+            active: j.active !== false,
+          };
+          break;
+        }
+      } catch {
+        // try the next site
+      }
+    }
+  }
+
+  return user;
 }
 
 function mapCloudIds(resources: AccessibleResource[]): Record<string, string> {
@@ -137,10 +186,12 @@ export async function createSessionFromCode(
   redirectUri: string,
 ): Promise<SessionPayload> {
   const tokens = await exchangeCodeForTokens(code, redirectUri);
-  const [resources, user] = await Promise.all([
-    getAccessibleResources(tokens.access_token),
-    getAtlassianUser(tokens.access_token),
-  ]);
+  const resources = await getAccessibleResources(tokens.access_token);
+  const user = await getAtlassianUser(tokens.access_token, resources);
+
+  // Only active, verified @birbals.com accounts may get a session.
+  const denial = evaluateLogin(user);
+  if (denial) throw new LoginDeniedError(denial, user.email);
 
   return {
     accessToken: tokens.access_token,

@@ -1,6 +1,9 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getStoredSession } from '@/lib/session';
+import { audit, clientIp } from '@/lib/audit';
+import { rateLimit } from '@/lib/rate-limit';
+import { validateCredentialInput } from '@/lib/credential-validation';
 import { readServers, writeServers } from '@/lib/servers-store';
 import { encryptSecret } from '@/lib/crypto';
 import type { CredentialAuthMethod, CredentialEntry } from '@/lib/types';
@@ -30,8 +33,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const session = await getStoredSession();
   if (!session) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
+  if (!rateLimit(`cred-write:${session.userEmail}`, 30, 60_000).ok) {
+    return NextResponse.json({ error: 'Too many requests — slow down' }, { status: 429 });
+  }
+
   const { id } = await params;
   const body = await request.json().catch(() => null);
+  const invalid = validateCredentialInput(body);
+  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
   const username = typeof body?.username === 'string' ? body.username.trim() : '';
   if (!username) return NextResponse.json({ error: 'Username is required' }, { status: 400 });
 
@@ -80,6 +89,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   server.credentials = [...(server.credentials || []), entry];
   await writeServers(servers);
+  await audit('credential.create', {
+    user: session.userEmail,
+    ip: clientIp(request.headers),
+    serverId: id,
+    credId,
+    hasSecret: !!secret,
+  });
 
   return NextResponse.json({ credential: toPublic(entry) }, { status: 201 });
 }

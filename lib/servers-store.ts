@@ -28,14 +28,14 @@ async function ensureFile() {
   try {
     await fs.access(DATA_FILE);
   } catch {
-    await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
+    await fs.mkdir(path.dirname(DATA_FILE), { recursive: true, mode: 0o700 });
     let seed = '[]';
     try {
       seed = await fs.readFile(SEED_FILE, 'utf-8');
     } catch {
       // no seed file — start empty
     }
-    await fs.writeFile(DATA_FILE, seed, 'utf-8');
+    await fs.writeFile(DATA_FILE, seed, { encoding: 'utf-8', mode: 0o600 });
   }
 }
 
@@ -52,7 +52,13 @@ export async function readServers(): Promise<ServerEntry[]> {
 
 export async function writeServers(servers: ServerEntry[]): Promise<void> {
   await ensureFile();
-  await fs.writeFile(DATA_FILE, JSON.stringify(servers, null, 2), 'utf-8');
+  // Write to a temp file then rename, so a crash mid-write can never leave a
+  // truncated servers.json. Owner-only permissions: it holds credential
+  // metadata and encrypted secrets.
+  const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(servers, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  await fs.rename(tmp, DATA_FILE);
+  await fs.chmod(DATA_FILE, 0o600).catch(() => {});
 }
 
 export function newServerId(name: string, existingIds: Set<string>): string {
